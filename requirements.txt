@@ -1,0 +1,31 @@
+# Core Web & Async Framework
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+pydantic>=2.9.0
+pydantic-settings>=2.6.0
+python-dotenv>=1.0.1
+python-multipart>=0.0.12
+websockets>=13.1
+httpx>=0.27.2
+
+# Telephony
+twilio>=9.3.0
+
+# AI / LLM / STT / TTS
+google-genai>=1.0.0
+groq>=0.11.0
+deepgram-sdk>=3.7.0
+edge-tts>=6.1.12
+
+# Audio Processing & VAD
+numpy>=1.26.4
+pydub>=0.25.1
+av>=14.0.0
+audioop-lts>=0.2.1; python_version >= "3.13"
+
+# Database
+aiosqlite>=0.20.0
+
+# Testing
+pytest>=8.3.0
+pytest-asyncio>=0.24.0
