@@ -1,4 +1,4 @@
-﻿# One-command launcher for AI Bilingual Telephony Voice Agent
+# One-command launcher for AI Bilingual Telephony Voice Agent
 $ErrorActionPreference = "Stop"
 
 if (-not (Test-Path ".venv")) {
