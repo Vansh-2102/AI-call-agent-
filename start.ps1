@@ -9,7 +9,7 @@ if (-not (Test-Path ".venv")) {
 
 if (-not (Test-Path ".env")) {
     Copy-Item ".env.example" ".env"
-    Write-Host "Created .env from .env.example — please add your API keys in .env." -ForegroundColor Yellow
+    Write-Host "Created .env from .env.example - please add your API keys in .env." -ForegroundColor Yellow
 }
 
 if (-not (Test-Path "hostel_agent.db")) {
