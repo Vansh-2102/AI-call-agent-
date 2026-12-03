@@ -12,7 +12,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from app.config import settings
+from app.config import get_active_profile, set_active_use_case, settings
 from app.db.database import (
     create_call,
     create_callback,
@@ -86,6 +86,46 @@ class FAQCreateRequest(BaseModel):
     question_hi: str = ""
     answer_hi: str = ""
     keywords: str = ""
+
+
+class UseCaseRequest(BaseModel):
+    use_case: str
+
+
+BANK_SAMPLE_FAQS: list[dict[str, str]] = [
+    {
+        "category": "branch_timings",
+        "question_en": "What are the bank branch working hours?",
+        "answer_en": "Our bank branches are open Monday to Friday and on 1st, 3rd, and 5th Saturdays from 10:00 AM to 4:00 PM.",
+        "question_hi": "बैंक शाखा खुलने का समय क्या है?",
+        "answer_hi": "हमारी बैंक शाखाएं सोमवार से शुक्रवार और महीने के पहले, तीसरे और पांचवें शनिवार को सुबह 10:00 से शाम 4:00 बजे तक खुली रहती हैं।",
+        "keywords": "branch,timing,hours,open,close,saturday,bank,samay",
+    },
+    {
+        "category": "card_blocking",
+        "question_en": "How do I block a lost or stolen debit/credit card?",
+        "answer_en": "You can block your card immediately via Mobile Banking under 'Manage Cards', or request a human callback on this line for urgent card blocking.",
+        "question_hi": "खोया या चोरी हुआ डेबिट/क्रेडिट कार्ड कैसे ब्लॉक करें?",
+        "answer_hi": "आप मोबाइल बैंकिंग के 'Manage Cards' से तुरंत कार्ड ब्लॉक कर सकते हैं, या इसी कॉल पर कॉलबैक का अनुरोध कर सकते हैं।",
+        "keywords": "block,lost,stolen,card,debit,credit,freeze",
+    },
+    {
+        "category": "expiring_card",
+        "question_en": "What should I do if my debit or credit card is expiring soon?",
+        "answer_en": "A replacement card is automatically dispatched 30 days before expiry to your registered address. You can confirm your address via Mobile Banking.",
+        "question_hi": "यदि मेरा कार्ड जल्द एक्सपायर होने वाला है तो क्या करूं?",
+        "answer_hi": "एक्सपायरी से 30 दिन पहले नया कार्ड आपके पंजीकृत पते पर अपने आप भेज दिया जाता है।",
+        "keywords": "expiring,expiry,renew,replacement,card,address",
+    },
+    {
+        "category": "request_status",
+        "question_en": "How do I check my KYC or service request status?",
+        "answer_en": "You can track pending KYC documents or service requests in Mobile Banking under 'Track Requests', or verify your ID and DOB on this call.",
+        "question_hi": "मैं अपने केवाईसी या सर्विस रिक्वेस्ट का स्टेटस कैसे देखूं?",
+        "answer_hi": "आप मोबाइल बैंकिंग के 'Track Requests' में या इस कॉल पर अपनी आईडी और जन्मतिथि सत्यापित करके स्टेटस जान सकते हैं।",
+        "keywords": "kyc,document,request,status,track,pending",
+    },
+]
 
 
 def _build_ws_stream_url() -> str:
@@ -163,11 +203,8 @@ async def voice_inbound(request: Request) -> Response:
         TRIAL_TURN_COUNTERS[call_sid] = 0
         base = settings.PUBLIC_BASE_URL.strip().rstrip("/")
         action_url = f"{base}/voice/gather?call_id={call_sid}"
-        twiml = _gather_twiml(
-            "Namaste! Welcome to the Hostel Fee and Administration Helpline. "
-            "Please tell me how I can help you today, in English or Hindi.",
-            action_url,
-        )
+        profile = get_active_profile()
+        twiml = _gather_twiml(profile["greeting_en"], action_url)
         return Response(content=twiml, media_type="application/xml")
 
     stream_url = _build_ws_stream_url()
@@ -214,7 +251,19 @@ async def voice_outbound(
 
         if student:
             total = float(student["pending_fee"]) + float(student["mess_due"]) + float(student["late_fee"])
-            if lang == "hi":
+            active_case = get_active_profile()["use_case"]
+            if active_case == "bank":
+                greeting = (
+                    f"Hello {student['name']}, this is a courtesy call from Bank Customer Care. "
+                    f"You have a pending card renewal or KYC document update due by {student['due_date']}. "
+                    "Would you like help with branch timings, card blocking, or request status?"
+                )
+            elif active_case == "custom":
+                greeting = (
+                    f"Hello {student['name']}, this is an automated reminder call regarding your account "
+                    f"item due by {student['due_date']} (amount {total:.0f}). How can I assist you today?"
+                )
+            elif lang == "hi":
                 greeting = (
                     f"Namaste {student['name']} ji, yeh Hostel Administration ki taraf se fee reminder call hai. "
                     f"Aapki kul bakaya rashi {total:.0f} rupaye hai aur antim tithi {student['due_date']} hai. "
@@ -590,3 +639,37 @@ async def api_resolve_callback(callback_id: int) -> dict[str, Any]:
         if cur.rowcount == 0:
             raise HTTPException(status_code=404, detail="Callback not found")
     return {"callback_id": callback_id, "status": "resolved"}
+
+
+@app.get("/api/settings/use-case")
+async def api_get_use_case() -> dict[str, str]:
+    """Return the active universal use-case profile."""
+    return get_active_profile()
+
+
+@app.post("/api/settings/use-case")
+async def api_set_use_case(body: UseCaseRequest) -> dict[str, str]:
+    """Switch active use-case profile ('hostel', 'bank', or 'custom') at runtime."""
+    profile = set_active_use_case(body.use_case)
+    if profile["use_case"] == "bank":
+        async with get_db() as db:
+            for faq in BANK_SAMPLE_FAQS:
+                cur = await db.execute(
+                    "SELECT 1 FROM faqs WHERE question_en = ? LIMIT 1;",
+                    (faq["question_en"],),
+                )
+                if not await cur.fetchone():
+                    await db.execute(
+                        "INSERT INTO faqs (category, question_en, answer_en, question_hi, answer_hi, keywords) "
+                        "VALUES (?, ?, ?, ?, ?, ?);",
+                        (
+                            faq["category"],
+                            faq["question_en"],
+                            faq["answer_en"],
+                            faq["question_hi"],
+                            faq["answer_hi"],
+                            faq["keywords"],
+                        ),
+                    )
+            await db.commit()
+    return profile

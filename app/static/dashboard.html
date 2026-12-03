@@ -299,10 +299,15 @@
         <div class="brand-icon">AI</div>
         <div>
           <h1>AI Bilingual Telephony Voice Agent</h1>
-          <div class="subtitle">Hostel Fee &amp; Administration Assistant · English &amp; Hindi</div>
+          <div class="subtitle" id="headerSubtitle">Hostel Fee &amp; Administration Assistant · English &amp; Hindi</div>
         </div>
       </div>
       <div class="header-actions">
+        <select id="useCaseSelect" onchange="changeUseCase()" style="width:auto; margin-bottom:0; padding:6px 10px; font-size:0.8rem;">
+          <option value="hostel">Mode: Hostel Fee Assistant</option>
+          <option value="bank">Mode: Bank Customer Care</option>
+          <option value="custom">Mode: Universal / Custom</option>
+        </select>
         <button id="autoRefreshBtn" class="secondary sm" onclick="toggleAutoRefresh()">Auto-Refresh: OFF</button>
         <button class="secondary sm" onclick="loadAll()">Refresh Now</button>
       </div>
@@ -810,10 +815,30 @@
       }
     }
 
+    async function loadUseCase() {
+      const res = await fetch("/api/settings/use-case");
+      const data = await res.json();
+      document.getElementById("useCaseSelect").value = data.use_case || "hostel";
+      document.getElementById("headerSubtitle").textContent = `${data.title} · English & Hindi`;
+    }
+
+    async function changeUseCase() {
+      const use_case = document.getElementById("useCaseSelect").value;
+      const res = await fetch("/api/settings/use-case", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ use_case })
+      });
+      const data = await res.json();
+      document.getElementById("headerSubtitle").textContent = `${data.title} · English & Hindi`;
+      loadFaqs();
+    }
+
     function loadAll() {
       loadCalls();
       loadCallbacks();
       loadFaqs();
+      loadUseCase();
     }
 
     loadStudents();

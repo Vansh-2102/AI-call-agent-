@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     # --- Database ---
     DATABASE_PATH: str = "hostel_agent.db"
 
+    # --- Universal Use-Case Mode ('hostel' | 'bank' | 'custom') ---
+    USE_CASE: str = "hostel"
+
     # --- Per-Stage Latency Timeouts (seconds) ---
     STT_TIMEOUT_SEC: float = 2.0
     LLM_TTFT_TIMEOUT_SEC: float = 1.8
@@ -58,3 +61,53 @@ def get_settings() -> Settings:
 
 
 settings = get_settings()
+
+
+USE_CASE_PROFILES: dict[str, dict[str, str]] = {
+    "hostel": {
+        "title": "Hostel Fee & Administration Assistant",
+        "scope": "hostel fees, mess dues, late fee penalties, payment methods, and hostel timings",
+        "greeting_en": (
+            "Namaste! Welcome to the Hostel Fee and Administration Helpline. "
+            "Please tell me how I can help you today, in English or Hindi."
+        ),
+    },
+    "bank": {
+        "title": "Bank Customer Care Assistant (Non-Critical)",
+        "scope": "expiring cards, pending KYC documents, branch timings, card blocking steps, and service request status",
+        "greeting_en": (
+            "Namaste! Welcome to Bank Customer Care. "
+            "I can help with branch timings, card blocking, request status, or document reminders in English or Hindi."
+        ),
+    },
+    "custom": {
+        "title": "Universal AI Voice Assistant",
+        "scope": "the organization's records, reminders, and Knowledge Base FAQs",
+        "greeting_en": (
+            "Namaste! Welcome to our AI Voice Support Assistant. "
+            "Please tell me how I can help you today, in English or Hindi."
+        ),
+    },
+}
+
+_ACTIVE_USE_CASE: str = settings.USE_CASE if settings.USE_CASE in USE_CASE_PROFILES else "hostel"
+
+
+def get_active_use_case() -> str:
+    """Return active use-case key ('hostel', 'bank', or 'custom')."""
+    return _ACTIVE_USE_CASE
+
+
+def set_active_use_case(use_case: str) -> dict[str, str]:
+    """Switch active use-case profile at runtime."""
+    global _ACTIVE_USE_CASE
+    key = use_case.strip().lower()
+    if key not in USE_CASE_PROFILES:
+        key = "custom"
+    _ACTIVE_USE_CASE = key
+    return {"use_case": key, **USE_CASE_PROFILES[key]}
+
+
+def get_active_profile() -> dict[str, str]:
+    """Return metadata for the currently active use-case profile."""
+    return {"use_case": _ACTIVE_USE_CASE, **USE_CASE_PROFILES[_ACTIVE_USE_CASE]}
