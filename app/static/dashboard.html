@@ -289,11 +289,115 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       color: var(--text-soft);
     }
+    /* Mode Landing Screen */
+    .landing-wrap {
+      min-height: 82vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      padding: 24px 0;
+    }
+    .landing-title { font-size: 2rem; font-weight: 800; letter-spacing: -0.03em; margin-bottom: 10px; }
+    .landing-sub { color: var(--muted); max-width: 620px; margin-bottom: 32px; font-size: 0.98rem; }
+    .mode-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+      width: 100%;
+      max-width: 1100px;
+    }
+    @media (max-width: 900px) { .mode-grid { grid-template-columns: 1fr; } }
+    .mode-card {
+      background: var(--surface);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 26px 22px;
+      text-align: left;
+      cursor: pointer;
+      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .mode-card:hover {
+      transform: translateY(-4px);
+      border-color: var(--accent);
+      box-shadow: 0 14px 36px rgba(99, 102, 241, 0.22);
+    }
+    .mode-icon {
+      width: 46px; height: 46px; border-radius: 12px;
+      display: grid; place-items: center;
+      font-weight: 800; font-size: 1.1rem;
+      background: rgba(99, 102, 241, 0.2);
+      border: 1px solid rgba(99, 102, 241, 0.4);
+      color: #c7d2fe;
+      margin-bottom: 12px;
+    }
+    .mode-card h3 { font-size: 1.12rem; margin-bottom: 8px; color: var(--text); }
+    .mode-list { list-style: none; font-size: 0.84rem; color: var(--text-soft); display: flex; flex-direction: column; gap: 6px; }
+    .mode-list li::before { content: "• "; color: var(--accent-2); font-weight: 700; }
+
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; }
   </style>
 </head>
 <body>
   <div class="container">
+    <!-- First Page: Mode Selection -->
+    <div id="modeLandingScreen" class="landing-wrap">
+      <div class="brand-icon" style="width:56px; height:56px; font-size:1.3rem; margin-bottom:18px;">AI</div>
+      <div class="landing-title">Choose Your Voice Agent Workspace</div>
+      <div class="landing-sub">
+        Select a domain profile to configure outbound reminders, inbound FAQs, and live bilingual English &amp; Hindi conversations.
+      </div>
+
+      <div class="mode-grid">
+        <div class="mode-card" onclick="selectModeAndOpen('hostel')">
+          <div>
+            <div class="mode-icon">HF</div>
+            <h3>Hostel Fee Assistant</h3>
+            <ul class="mode-list">
+              <li><b>Outbound:</b> Remind students about pending hostel &amp; mess dues</li>
+              <li><b>Inbound:</b> Answer payment methods, late fees &amp; curfew timings</li>
+              <li><b>Security:</b> Student ID + DOB verbal verification</li>
+            </ul>
+          </div>
+          <button style="width:100%;">Open Hostel Dashboard →</button>
+        </div>
+
+        <div class="mode-card" onclick="selectModeAndOpen('bank')">
+          <div>
+            <div class="mode-icon" style="background:rgba(14,165,233,0.18); border-color:rgba(14,165,233,0.4); color:#bae6fd;">BK</div>
+            <h3>Bank Customer Care (Non-Critical)</h3>
+            <ul class="mode-list">
+              <li><b>Outbound:</b> Notify about expiring cards or pending KYC documents</li>
+              <li><b>Inbound:</b> Branch timings, card blocking &amp; request status</li>
+              <li><b>Auto-Seed:</b> Loads bilingual Banking FAQs automatically</li>
+            </ul>
+          </div>
+          <button style="width:100%;">Open Bank Dashboard →</button>
+        </div>
+
+        <div class="mode-card" onclick="selectModeAndOpen('custom')">
+          <div>
+            <div class="mode-icon" style="background:rgba(34,197,94,0.18); border-color:rgba(34,197,94,0.4); color:#bbf7d0;">UN</div>
+            <h3>Universal / Custom Assistant</h3>
+            <ul class="mode-list">
+              <li><b>Outbound:</b> Personalized reason to call from your CSV data</li>
+              <li><b>Inbound:</b> Answers strictly from your Knowledge Base FAQs</li>
+              <li><b>Escalation:</b> Logs human callback tickets automatically</li>
+            </ul>
+          </div>
+          <button style="width:100%;">Open Custom Dashboard →</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Dashboard (Hidden until Mode Selected) -->
+    <div id="dashboardShell" style="display:none;">
     <header>
       <div class="brand">
         <div class="brand-icon">AI</div>
@@ -303,6 +407,7 @@
         </div>
       </div>
       <div class="header-actions">
+        <button class="secondary sm" onclick="backToModeSelect()">Switch Mode</button>
         <select id="useCaseSelect" onchange="changeUseCase()" style="width:auto; margin-bottom:0; padding:6px 10px; font-size:0.8rem;">
           <option value="hostel">Mode: Hostel Fee Assistant</option>
           <option value="bank">Mode: Bank Customer Care</option>
@@ -342,15 +447,15 @@
         <input type="text" id="campaignId" value="live-test-05" />
 
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
-          <label style="margin-bottom:0;">Quick-Select Students (Click to toggle)</label>
+          <label id="quickSelectLabel" style="margin-bottom:0;">Quick-Select Students (Click to toggle)</label>
           <div style="display:flex; gap:6px;">
             <button class="secondary sm" onclick="selectPendingStudents()">Pending Dues</button>
             <button class="secondary sm" onclick="clearSelectedStudents()">Clear</button>
           </div>
         </div>
-        <div id="studentChips" class="chip-box">Loading students...</div>
+        <div id="studentChips" class="chip-box">Loading...</div>
 
-        <label for="studentIds">Selected Student IDs</label>
+        <label id="selectedIdsLabel" for="studentIds">Selected IDs</label>
         <div class="input-row">
           <input type="text" id="studentIds" value="STU-1001" />
           <button onclick="triggerCampaign()">Call Now</button>
@@ -374,7 +479,7 @@
     <div class="card">
       <div class="tabs">
         <button class="tab-btn active" onclick="switchTab('calls', this)">Call Traceability</button>
-        <button class="tab-btn" onclick="switchTab('students', this)">Student Directory</button>
+        <button id="directoryTabBtn" class="tab-btn" onclick="switchTab('students', this)">Student Directory</button>
         <button class="tab-btn" onclick="switchTab('faqs', this)">Knowledge Base (FAQs)</button>
         <button class="tab-btn" onclick="switchTab('callbacks', this)">Human Callbacks</button>
       </div>
@@ -493,6 +598,7 @@
           </table>
         </div>
       </div>
+    </div>
     </div>
   </div>
 
@@ -815,11 +921,44 @@
       }
     }
 
+    function applyModeLabels(useCase, title) {
+      document.getElementById("useCaseSelect").value = useCase;
+      document.getElementById("headerSubtitle").textContent = `${title} · English & Hindi`;
+      const labels = {
+        hostel: { quick: "Quick-Select Students (Click to toggle)", dir: "Student Directory" },
+        bank: { quick: "Quick-Select Customers (Click to toggle)", dir: "Customer Directory" },
+        custom: { quick: "Quick-Select Contacts (Click to toggle)", dir: "Contact Directory" },
+      };
+      const cfg = labels[useCase] || labels.custom;
+      document.getElementById("quickSelectLabel").textContent = cfg.quick;
+      document.getElementById("directoryTabBtn").textContent = cfg.dir;
+    }
+
+    async function selectModeAndOpen(mode) {
+      const res = await fetch("/api/settings/use-case", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ use_case: mode })
+      });
+      const data = await res.json();
+      applyModeLabels(data.use_case, data.title);
+      document.getElementById("modeLandingScreen").style.display = "none";
+      document.getElementById("dashboardShell").style.display = "block";
+      loadStudents();
+      loadCalls();
+      loadCallbacks();
+      loadFaqs();
+    }
+
+    function backToModeSelect() {
+      document.getElementById("dashboardShell").style.display = "none";
+      document.getElementById("modeLandingScreen").style.display = "flex";
+    }
+
     async function loadUseCase() {
       const res = await fetch("/api/settings/use-case");
       const data = await res.json();
-      document.getElementById("useCaseSelect").value = data.use_case || "hostel";
-      document.getElementById("headerSubtitle").textContent = `${data.title} · English & Hindi`;
+      applyModeLabels(data.use_case || "hostel", data.title);
     }
 
     async function changeUseCase() {
@@ -830,7 +969,7 @@
         body: JSON.stringify({ use_case })
       });
       const data = await res.json();
-      document.getElementById("headerSubtitle").textContent = `${data.title} · English & Hindi`;
+      applyModeLabels(data.use_case, data.title);
       loadFaqs();
     }
 
@@ -840,9 +979,6 @@
       loadFaqs();
       loadUseCase();
     }
-
-    loadStudents();
-    loadAll();
   </script>
 </body>
 </html>
