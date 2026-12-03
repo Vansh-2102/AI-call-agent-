@@ -16,6 +16,7 @@ from app.config import settings
 from app.db.database import (
     create_call,
     create_callback,
+    get_all_faqs,
     get_call_with_turns,
     get_db,
     get_student_by_id,
@@ -27,7 +28,7 @@ from app.db.database import (
     update_call_status,
     verify_student_dob,
 )
-from app.db.models import mask_phone, mask_student_id
+from app.db.models import hash_dob, mask_phone, mask_student_id
 from app.pipeline.llm import CallSessionState, LLMService
 from app.telephony.outbound_worker import (
     handle_status_callback,
@@ -76,6 +77,15 @@ class CampaignTriggerRequest(BaseModel):
     campaign_id: Optional[str] = None
     student_ids: list[str]
     dial_immediately: bool = True
+
+
+class FAQCreateRequest(BaseModel):
+    category: str = "general"
+    question_en: str
+    answer_en: str
+    question_hi: str = ""
+    answer_hi: str = ""
+    keywords: str = ""
 
 
 def _build_ws_stream_url() -> str:
@@ -469,7 +479,7 @@ async def api_list_callbacks(
 
 
 @app.get("/api/students")
-async def api_list_students(limit: int = Query(default=30, ge=1, le=100)) -> dict[str, Any]:
+async def api_list_students(limit: int = Query(default=100, ge=1, le=500)) -> dict[str, Any]:
     """Return masked student directory for dashboard campaign selection."""
     async with get_db() as db:
         cur = await db.execute(
@@ -482,3 +492,101 @@ async def api_list_students(limit: int = Query(default=30, ge=1, le=100)) -> dic
     for r in rows:
         r["masked_phone"] = mask_phone(r.pop("phone_number", ""))
     return {"students": rows, "count": len(rows)}
+
+
+@app.post("/api/students/upload-csv")
+async def api_upload_students_csv(file: UploadFile = File(...)) -> dict[str, Any]:
+    """Import or update student fee records from a college/hostel CSV export."""
+    import csv
+    import io
+
+    raw = (await file.read()).decode("utf-8-sig", errors="replace")
+    reader = csv.DictReader(io.StringIO(raw))
+    upserted = 0
+    async with get_db() as db:
+        for row in reader:
+            norm = {k.strip().lower(): (v or "").strip() for k, v in row.items() if k}
+            sid = norm.get("student_id")
+            name = norm.get("name")
+            phone = norm.get("phone_number")
+            if not (sid and name and phone):
+                continue
+            dob_raw = norm.get("dob") or "2004-01-01"
+            dob_h = hash_dob(dob_raw, settings.DOB_HASH_SALT)
+            await db.execute(
+                """
+                INSERT INTO students (
+                    student_id, name, phone_number, dob_hash, hostel_block,
+                    room_number, pending_fee, mess_due, late_fee, due_date, preferred_language
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(student_id) DO UPDATE SET
+                    name = excluded.name,
+                    phone_number = excluded.phone_number,
+                    hostel_block = excluded.hostel_block,
+                    room_number = excluded.room_number,
+                    pending_fee = excluded.pending_fee,
+                    mess_due = excluded.mess_due,
+                    late_fee = excluded.late_fee,
+                    due_date = excluded.due_date,
+                    preferred_language = excluded.preferred_language;
+                """,
+                (
+                    sid,
+                    name,
+                    phone,
+                    dob_h,
+                    norm.get("hostel_block") or "Main Block",
+                    norm.get("room_number") or "101",
+                    float(norm.get("pending_fee") or 0),
+                    float(norm.get("mess_due") or 0),
+                    float(norm.get("late_fee") or 0),
+                    norm.get("due_date") or "2026-12-31",
+                    norm.get("preferred_language") or "en",
+                ),
+            )
+            upserted += 1
+        await db.commit()
+    return {"upserted_count": upserted}
+
+
+@app.get("/api/faqs")
+async def api_list_faqs() -> dict[str, Any]:
+    """Return all bilingual FAQs."""
+    faqs = await get_all_faqs()
+    return {"faqs": faqs, "count": len(faqs)}
+
+
+@app.post("/api/faqs")
+async def api_create_faq(body: FAQCreateRequest) -> dict[str, Any]:
+    """Add a new bilingual FAQ entry from the admin dashboard."""
+    async with get_db() as db:
+        cur = await db.execute(
+            """
+            INSERT INTO faqs (category, question_en, answer_en, question_hi, answer_hi, keywords)
+            VALUES (?, ?, ?, ?, ?, ?);
+            """,
+            (
+                body.category,
+                body.question_en.strip(),
+                body.answer_en.strip(),
+                (body.question_hi or body.question_en).strip(),
+                (body.answer_hi or body.answer_en).strip(),
+                body.keywords.strip(),
+            ),
+        )
+        await db.commit()
+        return {"faq_id": cur.lastrowid, "status": "created"}
+
+
+@app.post("/api/callbacks/{callback_id}/resolve")
+async def api_resolve_callback(callback_id: int) -> dict[str, Any]:
+    """Mark a human callback ticket as resolved."""
+    async with get_db() as db:
+        cur = await db.execute(
+            "UPDATE callbacks SET status = 'resolved' WHERE callback_id = ?;",
+            (callback_id,),
+        )
+        await db.commit()
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Callback not found")
+    return {"callback_id": callback_id, "status": "resolved"}

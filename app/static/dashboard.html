@@ -369,7 +369,8 @@
     <div class="card">
       <div class="tabs">
         <button class="tab-btn active" onclick="switchTab('calls', this)">Call Traceability</button>
-        <button class="tab-btn" onclick="switchTab('students', this)">Student Directory (30)</button>
+        <button class="tab-btn" onclick="switchTab('students', this)">Student Directory</button>
+        <button class="tab-btn" onclick="switchTab('faqs', this)">Knowledge Base (FAQs)</button>
         <button class="tab-btn" onclick="switchTab('callbacks', this)">Human Callbacks</button>
       </div>
 
@@ -416,7 +417,10 @@
       <div id="tab-students" class="tab-panel">
         <div class="toolbar">
           <input type="text" id="studentSearch" placeholder="Search name, ID, hostel block..." oninput="renderStudents()" />
+          <input type="file" id="studentCsvFile" accept=".csv" style="width:auto; margin-bottom:0;" />
+          <button class="secondary sm" onclick="uploadStudentsCsv()">Import Students CSV</button>
         </div>
+        <div id="studentImportResult" class="alert" style="margin-bottom:12px;"></div>
         <div class="table-wrap">
           <table>
             <thead>
@@ -438,7 +442,33 @@
         </div>
       </div>
 
-      <!-- Tab 3: Callbacks -->
+      <!-- Tab 3: Knowledge Base (FAQs) -->
+      <div id="tab-faqs" class="tab-panel">
+        <div class="toolbar">
+          <input type="text" id="faqCategory" placeholder="Category (e.g. payment_methods)" style="max-width:200px;" />
+          <input type="text" id="faqQEn" placeholder="Question (English)" />
+          <input type="text" id="faqAEn" placeholder="Answer (English)" />
+          <input type="text" id="faqAHi" placeholder="Answer (Hindi, optional)" />
+          <button class="sm" onclick="addFaq()">Add FAQ</button>
+        </div>
+        <div id="faqResult" class="alert" style="margin-bottom:12px;"></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Category</th>
+                <th>Question (EN)</th>
+                <th>Answer (EN)</th>
+                <th>Answer (HI)</th>
+              </tr>
+            </thead>
+            <tbody id="faqsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab 4: Callbacks -->
       <div id="tab-callbacks" class="tab-panel">
         <div class="table-wrap">
           <table>
@@ -451,6 +481,7 @@
                 <th>Reason</th>
                 <th>Status</th>
                 <th>Created</th>
+                <th>Action</th>
               </tr>
             </thead>
             <tbody id="callbacksBody"></tbody>
@@ -713,14 +744,76 @@
           <td>${cb.reason}</td>
           <td><span class="badge ${cb.status}">${cb.status}</span></td>
           <td class="mono">${cb.created_at || ""}</td>
+          <td>${cb.status === "open" ? `<button class="sm secondary" onclick="resolveCallback(${cb.callback_id})">Mark Resolved</button>` : "-"}</td>
         `;
         body.appendChild(tr);
+      }
+    }
+
+    async function resolveCallback(id) {
+      await fetch(`/api/callbacks/${id}/resolve`, { method: "POST" });
+      loadCallbacks();
+    }
+
+    async function uploadStudentsCsv() {
+      const input = document.getElementById("studentCsvFile");
+      if (!input.files.length) {
+        showAlert("studentImportResult", "Select a student CSV file first.");
+        return;
+      }
+      const form = new FormData();
+      form.append("file", input.files[0]);
+      const res = await fetch("/api/students/upload-csv", { method: "POST", body: form });
+      const data = await res.json();
+      showAlert("studentImportResult", `Imported / updated <b>${data.upserted_count || 0}</b> students.`);
+      loadStudents();
+    }
+
+    async function loadFaqs() {
+      const res = await fetch("/api/faqs");
+      const data = await res.json();
+      const body = document.getElementById("faqsBody");
+      body.innerHTML = "";
+      for (const f of data.faqs || []) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${f.faq_id}</td>
+          <td><span class="badge">${f.category}</span></td>
+          <td>${f.question_en}</td>
+          <td>${f.answer_en}</td>
+          <td>${f.answer_hi}</td>
+        `;
+        body.appendChild(tr);
+      }
+    }
+
+    async function addFaq() {
+      const category = document.getElementById("faqCategory").value.trim() || "general";
+      const question_en = document.getElementById("faqQEn").value.trim();
+      const answer_en = document.getElementById("faqAEn").value.trim();
+      const answer_hi = document.getElementById("faqAHi").value.trim();
+      if (!question_en || !answer_en) {
+        showAlert("faqResult", "Please enter both an English question and answer.");
+        return;
+      }
+      const res = await fetch("/api/faqs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ category, question_en, answer_en, answer_hi, keywords: question_en })
+      });
+      if (res.ok) {
+        document.getElementById("faqQEn").value = "";
+        document.getElementById("faqAEn").value = "";
+        document.getElementById("faqAHi").value = "";
+        showAlert("faqResult", "FAQ added to Knowledge Base!");
+        loadFaqs();
       }
     }
 
     function loadAll() {
       loadCalls();
       loadCallbacks();
+      loadFaqs();
     }
 
     loadStudents();
